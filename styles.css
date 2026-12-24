@@ -63,3 +63,14 @@
 .watch-page .player-modal.is-fullscreen .player-footnote{display:none}
 .watch-page .fullscreen-btn{margin-left:0}
 @media(max-width:600px){.watch-page .player-modal.is-fullscreen{padding:8px 8px calc(8px + env(safe-area-inset-bottom));gap:5px}.watch-page .player-modal.is-fullscreen .player-top h2{font-size:12px}.watch-page .player-modal.is-fullscreen .media-status{font-size:7px}}
+
+/* Minimal fullscreen: video plus the three requested controls only. */
+.watch-page .player-modal.is-fullscreen .player-top,
+.watch-page .player-modal.is-fullscreen .media-controller-row,
+.watch-page .player-modal.is-fullscreen .media-options-row,
+.watch-page .player-modal.is-fullscreen .media-status{display:none!important}
+.watch-page .player-modal.is-fullscreen .player-stage{flex:1 1 auto;min-height:0;height:auto;max-height:none;width:100%;}
+.watch-page .player-modal.is-fullscreen .media-controller{display:block;flex:0 0 auto;padding:4px 0 0;margin:0}
+.watch-page .player-modal.is-fullscreen .custom-playback-row{display:flex;gap:12px;padding:4px 0 8px;margin:0;border:0}
+.watch-page .player-modal.is-fullscreen .custom-playback-row .primary-media-btn{flex:0 0 44px;width:44px;min-width:44px;height:42px}
+.watch-page .player-modal.is-fullscreen .custom-playback-row .fullscreen-btn{flex:0 0 44px;width:44px;height:42px;margin-left:0}
