@@ -23,12 +23,15 @@ function resumeAnime(id){const h=state.history.find(x=>x.anime.id===id);if(h)ope
 function openPlayer(a,episode=1,navigate=true){state.current=a;showPage("watch",false);if(navigate)history.pushState(null,"",`#watch/${a.id}/${episode}`);$("playerTitle").textContent=titleOf(a);const count=Math.max(1,Math.min(Number(a.episodes)||24,500));$("episodeSelect").innerHTML=Array.from({length:count},(_,i)=>`<option value="${i+1}">Episode ${i+1}</option>`).join("");$("episodeCount").textContent=`${count} episodes`;$("episodeList").innerHTML=Array.from({length:count},(_,i)=>{const n=i+1,h=state.history.find(x=>x.anime.id===a.id);return `<button class="episode-card ${n===episode?"selected":""}" data-episode="${n}"><span class="episode-number">${String(n).padStart(2,"0")}</span><span class="episode-card-copy"><b>Episode ${n}</b><small>${h&&h.episode===n?`${Math.round(h.percent||0)}% watched`:"Watch episode"}</small></span><span class="episode-play">▶</span></button>`}).join("");$("episodeList").querySelectorAll("[data-episode]").forEach(b=>b.onclick=()=>{const n=Number(b.dataset.episode);$("episodeSelect").value=String(n);loadEpisode();$("episodeList").querySelectorAll(".episode-card").forEach(x=>x.classList.toggle("selected",x===b));window.scrollTo({top:0,behavior:"smooth"})});$("episodeSelect").value=String(Math.min(count,Math.max(1,episode)));loadEpisode()}
 let playerAttempt=0,playerSource="mal",playerLoadTimer=null,playerProgressSeen=false,playerTriedSources=[];
 function sourceOrder(a){return a?.idMal?["mal","anilist"]:["anilist"]}
-function buildPlayerUrl(a,ep,track,source=playerSource,autoplay=false,time=0,muted=state.isMuted){
+function buildPlayerUrl(a,ep,track,source=playerSource,autoplay=false,time=0,muted=state.isMuted,forcePause=false){
  const id=source==="mal"?Number(a.idMal):Number(a.id);
  const params=new URLSearchParams({color:ACCENT,autonext:$("autoNextToggle")?.checked!==false?"1":"0"});
- // ZokoAnime supports start position and initial mute as URL parameters.
+ // ZokoAnime supports start position and autoplay on/off as URL parameters.
+ // Reloading at the last reported timestamp is the only documented external
+ // pause/seek fallback; the cross-origin player has no documented command API.
  if(autoplay)params.set("autoplay","1");
- if(autoplay){params.set("time",String(Math.max(0,Math.floor(time))));params.set("resume","0");}
+ else if(forcePause)params.set("autoplay","0");
+ if(autoplay||forcePause||time>0){params.set("time",String(Math.max(0,Math.floor(time))));params.set("resume","0");}
  if(muted)params.set("muted","1");
  return `${ZOKO}/stream/${source}/${id}/${ep}/${track}?${params.toString()}`;
 }
@@ -80,14 +83,18 @@ function startEpisodePlayback(){
  mountPlayer(buildPlayerUrl(a,ep,track,playerSource,true,state.currentTime),a,ep,track,playerAttempt,playerSource,true);
 }
 function pauseEpisodePlayback(){
- // ZokoAnime's documented cross-origin embed API exposes progress/completion events,
- // but no parent-page pause command. Never remove the iframe and call that a pause.
- const frame=$("zokoFrame");
- if(frame){frame.focus();$("playbackStatus").textContent="Use the pause control inside the ZokoAnime player — external pause is not supported.";toast("Pause using the player’s own controls");}
+ const a=state.current;if(!a)return;
+ const ep=Number($("episodeSelect").value)||1,track=$("trackSelect").value;
+ // ZokoAnime has no documented runtime pause command. Stop it by reloading its
+ // embed with autoplay=0 at the latest position reported by its progress event.
+ state.isPaused=true;state.seeking=false;clearPlayerLoadTimer();playerAttempt++;playerProgressSeen=false;
+ $("playbackStatus").textContent=`Paused at ${formatTime(state.currentTime)} (resume continues from this position)`;
+ updatePlayButton("▶",false);syncCustomControls();
+ mountPlayer(buildPlayerUrl(a,ep,track,playerSource,false,state.currentTime,state.isMuted,true),a,ep,track,playerAttempt,playerSource,false);
 }
 
-function toggleEpisodePlayback(){if(state.isPaused){startEpisodePlayback();return;}if(!playerProgressSeen){startEpisodePlayback();return;}pauseEpisodePlayback()}
-function seekEpisode(seconds){if(!state.current||!state.duration)return;const target=Math.max(0,Math.min(state.duration,Number(seconds)||0));state.currentTime=target;state.seeking=false;syncCustomControls();clearPlayerLoadTimer();playerAttempt++;playerProgressSeen=false;state.isPaused=false;$("playbackStatus").textContent=`Seeking to ${formatTime(target)}…`;updatePlayButton("Ⅱ",true);const ep=Number($("episodeSelect").value)||1,track=$("trackSelect").value;mountPlayer(buildPlayerUrl(state.current,ep,track,playerSource,true,target),state.current,ep,track,playerAttempt,playerSource,true)}
+function toggleEpisodePlayback(){if(state.isPaused){startEpisodePlayback();return;}if(state.player){pauseEpisodePlayback();return;}startEpisodePlayback()}
+function seekEpisode(seconds){if(!state.current)return;if(!(state.duration>0)){state.seeking=false;syncCustomControls();$("playbackStatus").textContent="Waiting for playback progress before seeking.";return;}const target=Math.max(0,Math.min(state.duration,Number(seconds)||0));state.currentTime=target;state.seeking=false;syncCustomControls();clearPlayerLoadTimer();playerAttempt++;playerProgressSeen=false;state.isPaused=false;$("playbackStatus").textContent=`Seeking to ${formatTime(target)}…`;updatePlayButton("Ⅱ",true);const ep=Number($("episodeSelect").value)||1,track=$("trackSelect").value;mountPlayer(buildPlayerUrl(state.current,ep,track,playerSource,true,target),state.current,ep,track,playerAttempt,playerSource,true)}
 function handleZokoMessage(message){
  let data=message?.data??message;if(typeof data==="string"){try{data=JSON.parse(data)}catch{return}}
  if(!data||typeof data!=="object")return;
@@ -96,8 +103,10 @@ function handleZokoMessage(message){
  const event=String(payload.event??payload.type??payload.action??payload.name??"").toLowerCase().replace(/^zoko[:_-]/,"");if(!event)return;
  if(["ready","loaded","player_ready","state"].includes(event)){state.playerReady=true;if(event!=="state")$("playbackStatus").textContent="ZokoAnime player loaded.";}
  if(["progress","timeupdate","time_update","playback_progress"].includes(event)){
-  const t=Number(payload.currentTime??payload.current_time??payload.position??payload.time??payload.seconds??0);
-  const d=Number(payload.duration??payload.totalDuration??payload.total_duration??payload.total??payload.length??0);
+  const rawT=payload.currentTime??payload.current_time??payload.position??payload.time??payload.seconds??payload.current??payload.elapsed??payload.played;
+  const rawD=payload.duration??payload.totalDuration??payload.total_duration??payload.total??payload.length??payload.videoDuration??payload.video_duration;
+  const toSeconds=v=>{if(typeof v==="string"&&v.includes(":")){const parts=v.split(":").map(Number);return parts.reduce((n,x)=>n*60+(Number.isFinite(x)?x:0),0)}return Number(v)};
+  const t=toSeconds(rawT??0),d=toSeconds(rawD??0);
   if(d>0&&Number.isFinite(t)){playerProgressSeen=true;clearPlayerLoadTimer();state.currentTime=Math.max(0,Math.min(d,t));state.duration=d;state.isPaused=false;$("playbackStatus").textContent="Playing";updatePlayButton("Ⅱ",false);syncCustomControls();$("progressText").textContent=`${formatTime(state.currentTime)} / ${formatTime(d)}`;if(state.current)saveProgress(state.current,Number($("episodeSelect").value)||1,state.currentTime/d*100,state.currentTime,d,false)}
  }
  if(["complete","ended","completed"].includes(event)){

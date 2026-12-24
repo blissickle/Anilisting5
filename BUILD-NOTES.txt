@@ -11,3 +11,6 @@ Custom player controls: Yoru provides its own Play/Pause, seek, mute, episode, t
 
 
 Seek bar behaviour: playback progress events provide the current time and duration. Dragging the custom seek bar previews the target time; releasing it reloads the ZokoAnime iframe at that exact timestamp using the documented `time` parameter and `resume=0`. This is a timestamp-based seek (the embed reloads), not a live in-place seek command. The bar is enabled once the provider reports a valid duration.
+
+
+Latest controller update: the custom Pause action stops the ZokoAnime iframe by reloading it with autoplay=0 at the latest reported playback timestamp; Play resumes by reloading at that timestamp. Seeking reloads the embed at the selected timestamp using ZokoAnime time/resume URL parameters. ZokoAnime does not document live postMessage commands for pause or seek, so these are reload-based controls, not frame-perfect in-place commands. Fullscreen shows only the video and the custom play/pause, timeline, and fullscreen controls.
