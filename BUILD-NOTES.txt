@@ -1,0 +1,13 @@
+Yoru build update
+- ZokoAnime playback prefers MyAnimeList IDs when available; AniList fallback is attempted once.
+- Play episode button below the video reloads the current embed with autoplay=1 from a direct user action.
+- No overlay or click-blocking element is placed over the video iframe.
+- Player progress/completion/error postMessage events update history and auto-next.
+- Service worker cache version bumped to v7.
+- Validated JavaScript syntax, HTML IDs, and ZIP integrity.
+
+
+Custom player controls: Yoru provides its own Play/Pause, seek, mute, episode, track, auto-next and fullscreen controls below the video. ZokoAnime documents progress events and URL parameters for start time/autoplay/muted, but does not document live pause/seek/volume commands. Pause therefore stops the embedded frame and resumes by reloading at the last reported position; seeking and mute changes also reload the embed. Fine-grained volume adjustment is not available through the documented provider API, so the provider does not expose a custom volume slider.
+
+
+Seek bar behaviour: playback progress events provide the current time and duration. Dragging the custom seek bar previews the target time; releasing it reloads the ZokoAnime iframe at that exact timestamp using the documented `time` parameter and `resume=0`. This is a timestamp-based seek (the embed reloads), not a live in-place seek command. The bar is enabled once the provider reports a valid duration.
